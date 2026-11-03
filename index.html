@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>鎮昌國小 作業抽查公開抽籤</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@700;900&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --navy: #0b1f3a; --navy2: #132c52; --gold: #d9b45a; --gold2: #f3d98b;
+            --ink: #e9eef7; --mute: #8fa3c2;
+            --tile: #1a1d24; --tile2: #23272f;
+            --serif: 'Noto Serif TC', 'Songti TC', 'PMingLiU', serif;
+            --sans: 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+            --th: 60px;   /* 翻牌高度:由 fitBoard() 依看板實際可用空間計算 */
+        }
+        * { box-sizing: border-box; }
+        html, body { height: 100%; margin: 0; }
+        body {
+            font-family: var(--sans); color: var(--ink); overflow: hidden; user-select: none; -webkit-user-select: none;
+            background: radial-gradient(ellipse at 50% -10%, #1d3d6b 0%, var(--navy) 55%, #06122a 100%);
+            display: flex; flex-direction: column; height: 100vh; height: 100dvh; padding: 14px 22px 16px; gap: 12px;
+        }
+        button { font-family: inherit; cursor: pointer; }
+
+        /* ================= 開場畫面 ================= */
+        #opening {
+            position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2.2vh;
+            background: radial-gradient(ellipse at 50% 30%, #1d3d6b 0%, var(--navy) 60%, #06122a 100%); text-align: center; padding: 20px;
+            transition: opacity .6s;
+        }
+        #opening.hide { opacity: 0; pointer-events: none; }
+        #opening .school { font-family: var(--serif); font-weight: 900; font-size: clamp(2rem, min(9vh, 14vw), 6.5rem); letter-spacing: .25em; margin-right: -.25em;
+            color: #fff; text-shadow: 0 4px 30px rgba(217,180,90,.25); }
+        #opening .rule { width: min(560px, 70vw); height: 2px; background: linear-gradient(90deg, transparent, var(--gold), transparent); }
+        #opening .term { font-size: clamp(.95rem, min(3.4vh, 4.2vw), 2rem); color: var(--gold2); letter-spacing: .15em; font-weight: 700; }
+        #opening .title { font-family: var(--serif); font-weight: 900; font-size: clamp(1.5rem, min(7vh, 9vw), 5rem); letter-spacing: .18em; margin-right: -.18em; color: var(--gold); }
+        #opening .meta { font-size: clamp(.95rem, min(2.8vh, 4vw), 1.6rem); color: var(--mute); letter-spacing: .1em; }
+        #opening .enter { margin-top: 3vh; font-size: clamp(1.2rem, 3.2vh, 1.8rem); font-weight: 800; letter-spacing: .2em; padding: .6em 2.2em .6em 2.4em;
+            border-radius: 999px; border: 2px solid var(--gold); color: var(--navy); background: linear-gradient(180deg, var(--gold2), var(--gold)); box-shadow: 0 8px 30px rgba(217,180,90,.35); }
+        #opening .enter:hover { filter: brightness(1.06); }
+        #opening .keyhint { color: var(--mute); font-size: .95rem; opacity: .8; }
+
+        /* ================= 標題列 ================= */
+        #top { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+            border-bottom: 2px solid rgba(217,180,90,.5); padding-bottom: 10px; }
+        .brand { display: grid; grid-template-columns: auto auto; align-items: baseline; column-gap: 16px; row-gap: 2px; }
+        .brand > span { white-space: nowrap; }   /* Safari 會把標題壓到換行,固定不換行 */
+        .brand .school { font-family: var(--serif); font-weight: 900; font-size: clamp(1.1rem, min(4.2vh, 5.2vw), 2.4rem); letter-spacing: .12em; color: #fff; }
+        .brand .title { font-family: var(--serif); font-weight: 900; font-size: clamp(1rem, min(3.6vh, 4.6vw), 2.1rem); letter-spacing: .1em; color: var(--gold); }
+        .brand .meta { grid-column: 1 / -1; color: var(--mute); font-size: clamp(.8rem, 1.9vh, 1.05rem); letter-spacing: .05em; }
+        .tools { display: flex; gap: 6px; flex-wrap: wrap; }
+        .tb { border: 1px solid rgba(143,163,194,.35); background: rgba(255,255,255,.04); color: var(--ink); border-radius: 10px; padding: 5px 10px; font-size: .85rem; font-weight: 600; white-space: nowrap; }
+        .tb:hover:not(:disabled) { border-color: var(--gold); color: var(--gold2); }
+        .tb:disabled { opacity: .35; cursor: default; }
+
+        /* ================= 看板 ================= */
+        /* 上:各年級科目　下:一組共用號碼(大字) */
+        #board { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; align-items: center; gap: calc(var(--th) * .5); }
+        #board > .sec:first-child { margin-top: auto; }
+        #board > .sec:last-child { margin-bottom: auto; }
+        .sec { display: flex; flex-direction: column; align-items: center; gap: calc(var(--th) * .18); padding: calc(var(--th) * .15) calc(var(--th) * .3);
+            border-radius: 16px; transition: background .3s, box-shadow .3s; }
+        .sec-title { color: var(--mute); font-size: max(12px, calc(var(--th) * .26)); line-height: 1.3; letter-spacing: .3em; font-weight: 700; white-space: nowrap; }
+        .sec-title small { font-size: .85em; letter-spacing: .1em; }
+        .subj-grid { display: grid; grid-template-columns: repeat(var(--cols), auto); column-gap: calc(var(--th) * var(--cgap)); row-gap: calc(var(--th) * var(--rgap)); }
+        .sg { display: flex; align-items: center; gap: calc(var(--th) * .25); padding: calc(var(--th) * .06) calc(var(--th) * .1); border-radius: 12px;
+            transition: background .3s, box-shadow .3s; }
+        .gname { font-family: var(--serif); font-weight: 900; font-size: calc(var(--th) * .5); width: calc(var(--th) * 1.9); letter-spacing: .12em; color: #fff; white-space: nowrap; }
+        body.above .sg { flex-direction: column; gap: calc(var(--th) * .1); }
+        body.above .sg .gname { width: auto; font-size: calc(var(--th) * .4); line-height: 1.3; }
+        .sg.next, .sec.next { background: rgba(217,180,90,.07); box-shadow: inset 0 0 0 1px rgba(217,180,90,.35); }
+        .sg.active, .sec.active { background: rgba(217,180,90,.14); box-shadow: inset 0 0 0 2px rgba(217,180,90,.6); }
+        .nums { display: flex; gap: calc(var(--nh) * .18); }
+        .cell { position: relative; }
+        /* 觸控裝置沒有滑鼠移上去:點一下格子才出現 ↻ */
+        .cell.tap .rd.on { display: grid; place-items: center; }
+
+        /* 很矮的畫面(手機橫拿):縮小上下兩列 */
+        @media (max-height: 500px) {
+            body { padding: 6px 14px 8px; gap: 6px; }
+            .brand .meta { display: none; }
+            #top { padding-bottom: 6px; }
+            #bottom { min-height: 0; gap: 10px; }
+            .go, .ghost { padding: .3em 1.2em; }
+        }
+        @media (max-width: 600px) {
+            body { padding: 10px 12px 12px; gap: 8px; }
+            .tools { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; padding-bottom: 2px; }
+            #bottom { gap: 8px 10px; }
+            .go { padding: .45em 1.2em; letter-spacing: .06em; }
+            .ghost { padding: .5em 1em; }
+        }
+
+        /* ================= 翻牌 ================= */
+        .flap { position: relative; height: var(--th); perspective: calc(var(--th) * 5); font-weight: 800; color: #f5f7fb;
+            font-size: calc(var(--th) * .58); font-variant-numeric: tabular-nums; border-radius: calc(var(--th) * .1);
+            box-shadow: 0 4px 10px rgba(0,0,0,.45); }
+        .flap.subj { width: calc(var(--th) * 3.1); font-size: calc(var(--th) * .5); font-family: var(--serif); font-weight: 900; letter-spacing: .05em; }
+        .flap.num { width: calc(var(--th) * 1.12); }
+        .flap.big { --th: var(--nh); }   /* 號碼牌用另一個(較大)尺寸 */
+        .flap > div { position: absolute; left: 0; right: 0; height: 50%; overflow: hidden; }
+        .flap .t, .flap .lt { top: 0; background: linear-gradient(180deg, var(--tile2), var(--tile)); border-radius: calc(var(--th) * .1) calc(var(--th) * .1) 0 0; transform-origin: 50% 100%; }
+        .flap .b, .flap .lb { bottom: 0; background: linear-gradient(180deg, #15171d, var(--tile)); border-radius: 0 0 calc(var(--th) * .1) calc(var(--th) * .1); transform-origin: 50% 0; }
+        .flap .lt, .flap .lb { z-index: 2; backface-visibility: hidden; visibility: hidden; }
+        .flap span { position: absolute; left: 0; right: 0; height: 200%; display: flex; align-items: center; justify-content: center; }
+        .flap .t span, .flap .lt span { top: 0; }
+        .flap .b span, .flap .lb span { top: -100%; }
+        .flap::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 2px; margin-top: -1px; background: rgba(0,0,0,.75); z-index: 3; }
+        .flap.blank { color: #4a5262; }
+        .flap.final { color: #fff; }
+        .flap.final.subj { color: var(--gold2); }
+        .flap.settle { animation: settle .5s ease-out; }
+        @keyframes settle { 0% { box-shadow: 0 0 0 3px var(--gold), 0 0 24px rgba(217,180,90,.7); } 100% { box-shadow: 0 4px 10px rgba(0,0,0,.45); } }
+
+        /* 重抽按鈕:滑鼠移到格子上才出現 */
+        .rd { position: absolute; top: -8px; right: -8px; width: 26px; height: 26px; border-radius: 50%; padding: 0; z-index: 5;
+            border: 1px solid var(--gold); background: var(--navy2); color: var(--gold2); font-size: 14px; font-weight: 900; display: none; }
+        .cell:hover .rd.on { display: grid; place-items: center; }
+        body.busy .rd { display: none !important; }
+
+        /* ================= 下方按鈕 ================= */
+        #bottom { display: flex; justify-content: center; align-items: center; gap: 16px; flex-wrap: wrap; min-height: 64px; }
+        .go { font-size: clamp(1.15rem, 3.2vh, 1.7rem); font-weight: 800; letter-spacing: .12em; padding: .5em 1.8em; border-radius: 999px; white-space: nowrap;
+            border: 2px solid var(--gold); color: var(--navy); background: linear-gradient(180deg, var(--gold2), var(--gold)); box-shadow: 0 6px 24px rgba(217,180,90,.3); }
+        .go b { font-weight: 900; }
+        .go:disabled { background: transparent; color: var(--gold2); box-shadow: none; cursor: default; }
+        .ghost { font-size: clamp(1rem, 2.6vh, 1.3rem); font-weight: 700; letter-spacing: .08em; padding: .55em 1.4em; border-radius: 999px; white-space: nowrap;
+            border: 1px solid rgba(143,163,194,.5); color: var(--ink); background: rgba(255,255,255,.04); }
+        .ghost:hover:not(:disabled) { border-color: var(--gold); color: var(--gold2); }
+        .ghost:disabled { opacity: .35; cursor: default; }
+        .status { color: var(--mute); font-size: clamp(.9rem, 2.2vh, 1.1rem); letter-spacing: .05em; }
+
+        /* ================= 彈窗 ================= */
+        .modal { display: none; position: fixed; inset: 0; z-index: 100; background: rgba(3,10,25,.75); backdrop-filter: blur(3px); justify-content: center; align-items: center; padding: 16px; }
+        .modal.show { display: flex; }
+        .mbox { max-width: min(1000px, 100%); max-height: 92vh; overflow: auto; padding: 24px 28px; border-radius: 18px; background: #f8f6f1; color: #1f2733;
+            border-top: 6px solid var(--gold); box-shadow: 0 20px 60px rgba(0,0,0,.5); user-select: text; -webkit-user-select: text; }
+        .mbox h2 { margin: 0 0 14px; font-family: var(--serif); color: var(--navy); font-size: 1.6rem; letter-spacing: .08em; }
+        .mactions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 18px; }
+        .btn { border-radius: 10px; padding: 9px 22px; font-weight: 800; font-size: 1.05rem; border: 1px solid #c9ced8; background: #fff; color: #1f2733; }
+        .btn.ok { background: var(--navy); color: #fff; border-color: var(--navy); }
+        .btn.warn { color: #b02a2a; border-color: #e3b4b4; }
+        .sglobal { display: flex; flex-wrap: wrap; gap: 10px 26px; align-items: center; background: #fff; border: 1px solid #e3e0d8; border-radius: 12px; padding: 12px 16px; font-weight: 700; }
+        .sglobal input, .sglobal select, .stable input { font: inherit; font-size: 1rem; padding: 5px 8px; border-radius: 8px; border: 1px solid #c9ced8; background: #fff; color: #1f2733; }
+        .sglobal input[type=number] { width: 64px; }
+        .stable { width: 100%; border-collapse: collapse; margin-top: 12px; background: #fff; border-radius: 12px; overflow: hidden; }
+        .stable th { text-align: left; font-size: .88rem; color: #5b6578; background: #efece4; padding: 8px 10px; white-space: nowrap; }
+        .stable td { padding: 8px 10px; border-top: 1px solid #ece9e1; vertical-align: middle; }
+        .stable td:first-child { font-family: var(--serif); font-weight: 900; white-space: nowrap; color: var(--navy); }
+        .stable input[type=number] { width: 58px; }
+        .stable input[type=text] { width: 130px; }
+        .rng { white-space: nowrap; }
+        .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+        .chip { border-radius: 999px; padding: 4px 12px; font-weight: 700; font-size: .95rem; border: 1px solid #c9ced8; background: #fff; color: #9aa3b2; text-decoration: line-through; }
+        .chip.on { background: var(--navy); color: #fff; border-color: var(--navy); text-decoration: none; }
+        .snote { color: #5b6578; font-size: .92rem; margin-top: 10px; line-height: 1.6; }
+        .hist-item { background: #fff; border: 1px solid #e3e0d8; border-radius: 12px; padding: 12px 16px; margin-bottom: 10px; }
+        .hist-item .hd { display: flex; justify-content: space-between; align-items: center; font-weight: 800; color: var(--navy); margin-bottom: 6px; gap: 10px; }
+        .hist-item pre { margin: 0; font-family: inherit; font-size: 1rem; line-height: 1.6; white-space: pre-wrap; }
+        .hist-empty { color: #5b6578; text-align: center; padding: 20px; }
+
+        #toast { position: fixed; left: 50%; bottom: 100px; transform: translateX(-50%) translateY(16px); opacity: 0; z-index: 300; pointer-events: none;
+            background: #f8f6f1; color: var(--navy); font-weight: 800; padding: 11px 22px; border-radius: 999px; border: 1px solid var(--gold); transition: all .25s; font-size: 1.05rem; }
+        #toast.show { opacity: 1; transform: translateX(-50%); }
+    </style>
+</head>
+<body>
+
+    <div id="opening">
+        <div class="school">鎮昌國小</div>
+        <div class="term" id="op-term"></div>
+        <div class="rule"></div>
+        <div class="title">作業抽查公開抽籤</div>
+        <div class="meta" id="op-meta"></div>
+        <button class="enter" onclick="enterBoard()">開始抽籤</button>
+        <div class="keyhint">（也可以按空白鍵）</div>
+    </div>
+
+    <header id="top">
+        <div class="brand">
+            <span class="school">鎮昌國小</span>
+            <span class="title">作業抽查公開抽籤</span>
+            <span class="meta" id="hd-meta"></span>
+        </div>
+        <div class="tools">
+            <button class="tb" id="btn-open" onclick="showOpening()">開場</button>
+            <button class="tb" id="btn-copy" onclick="copyText(resultText(result))">複製</button>
+            <button class="tb" id="btn-hist" onclick="openHistory()">紀錄</button>
+            <button class="tb" id="btn-set" onclick="openSettings()">設定</button>
+            <button class="tb" id="btn-reset" onclick="resetDraw()">重抽</button>
+            <button class="tb" id="btn-sound" onclick="toggleSound()">音效：開</button>
+            <button class="tb" id="btn-fs" onclick="toggleFullscreen()">全螢幕</button>
+        </div>
+    </header>
+
+    <main id="board"></main>
+
+    <footer id="bottom">
+        <button id="go" class="go" onclick="goStep()">抽籤</button>
+        <button id="auto" class="ghost" onclick="autoRun()">一次抽完</button>
+        <button id="done-copy" class="go" onclick="copyText(resultText(result))" style="display:none">複製結果，貼到群組</button>
+        <span class="status" id="status"></span>
+    </footer>
+
+    <div id="settings-modal" class="modal" onclick="if(event.target===this)closeModal(this)">
+        <div class="mbox">
+            <h2>抽籤設定</h2>
+            <div class="sglobal">
+                <span>本次為 第 <input type="number" id="s-round" min="1" max="99"> 次</span>
+                <span>抽 <input type="number" id="s-per" min="1" max="10"> 個號碼</span>
+                <span>科目
+                    <select id="s-order">
+                        <option value="together">六個年級同時抽</option>
+                        <option value="one-by-one">一個年級一個年級抽</option>
+                    </select>
+                </span>
+            </div>
+            <div class="sglobal" style="margin-top:10px">
+                <span>號碼範圍（各年級共用）</span>
+                <span class="rng">男生 1 ～ <input type="number" id="s-bmax" min="0" max="99"></span>
+                <span class="rng">女生 <input type="number" id="s-gfrom" min="1" max="99"> ～ <input type="number" id="s-gmax" min="0" max="99"></span>
+                <span>不抽的號碼 <input type="text" id="s-ex" placeholder="例：14, 32" style="width:130px"></span>
+            </div>
+            <table class="stable">
+                <thead><tr><th>年級</th><th>可抽到的科目（點選開／關）</th></tr></thead>
+                <tbody id="s-rows"></tbody>
+            </table>
+            <div class="snote">
+                ・號碼只抽一組，各年級共用（例如每班都查 3、8、14、22、29 號）。範圍請填全校各班的最大號碼。<br>
+                ・各班都沒有的號碼，可以寫在「不抽的號碼」，用逗號或空白隔開。<br>
+                ・低年級若沒有自然、社會（或英語）課，請把該科關掉。號碼與科目皆為純隨機抽出。
+            </div>
+            <div class="mactions">
+                <button class="btn" onclick="closeModal(document.getElementById('settings-modal'))">取消</button>
+                <button class="btn ok" onclick="saveSettingsFromForm()">儲存設定</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="history-modal" class="modal" onclick="if(event.target===this)closeModal(this)">
+        <div class="mbox" style="width:min(680px,100%)">
+            <h2>歷次抽查紀錄</h2>
+            <div id="hist-list"></div>
+            <div class="mactions">
+                <button class="btn warn" onclick="clearHistory()">清除全部紀錄</button>
+                <button class="btn ok" onclick="closeModal(document.getElementById('history-modal'))">關閉</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast"></div>
+
+<script>
+    // ==========================================
+    // 📚 基本資料
+    // ==========================================
+    const SCHOOL = '鎮昌國小';
+    const SUBJ_KEYS = ['國語習作', '數學習作', '自然習作', '社會習作', '英語習作'];
+    const withXz = s => s && !s.endsWith('習作') ? s + '習作' : s;   // 舊版存的「國語」→「國語習作」
+    const GRADE_NAMES = ['一年級', '二年級', '三年級', '四年級', '五年級', '六年級'];
+    const LS = { set: 'zc_hwcheck_settings_v1', res: 'zc_hwcheck_result_v1', hist: 'zc_hwcheck_history_v1', mute: 'zc_hwcheck_mute_v1' };
+
+    function load(k, def) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? def : v; } catch (e) { return def; } }
+    function store(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+    const pad2 = n => String(n).padStart(2, '0');
+    function dateStr(d = new Date()) { return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}（${'日一二三四五六'[d.getDay()]}）`; }
+    function timeStr(d = new Date()) { return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; }
+    // 學年度:8 月起算新學年;8 月～隔年 1 月為第一學期
+    function termLabel(d = new Date()) {
+        const y = d.getFullYear(), m = d.getMonth() + 1;
+        const acad = (m >= 8 ? y : y - 1) - 1911;
+        return `${acad} 學年度第${(m >= 8 || m === 1) ? '一' : '二'}學期`;
+    }
+    // ✨ 公平洗牌(Fisher-Yates)
+    function shuffle(arr) {
+        const a = [...arr];
+        for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+        return a;
+    }
+    const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+    // ==========================================
+    // ⚙️ 設定與結果(存在瀏覽器,關掉網頁也不會不見)
+    // ==========================================
+    // 號碼只抽一組(各年級共用);科目各年級分開抽
+    function loadSettings() {
+        const saved = load(LS.set, {}) || {};
+        const g0 = (Array.isArray(saved.grades) && saved.grades[0]) || {};   // 舊版每個年級各有號碼範圍,沿用一年級的
+        const pickv = (...v) => v.find(x => x != null);
+        return {
+            per: pickv(saved.per, saved.perGrade, 5),
+            order: saved.order === 'one-by-one' ? 'one-by-one' : 'together',
+            boysMax: pickv(saved.boysMax, g0.boysMax, 15),
+            girlsFrom: pickv(saved.girlsFrom, g0.girlsFrom, 21),
+            girlsMax: pickv(saved.girlsMax, g0.girlsMax, 33),
+            exclude: pickv(saved.exclude, g0.exclude, []),
+            grades: GRADE_NAMES.map((_, g) => ({ subjects: ((saved.grades && saved.grades[g] && saved.grades[g].subjects) || [...SUBJ_KEYS]).map(withXz) })),
+        };
+    }
+    let settings = loadSettings();
+
+    function nextRound() {
+        const term = termLabel();
+        return load(LS.hist, []).filter(h => h.term === term).length + 1;
+    }
+    function emptyResult() {
+        return { id: Date.now(), date: dateStr(), term: termLabel(), round: nextRound(), finishedAt: null,
+                 subjects: GRADE_NAMES.map(() => null), nums: [] };
+    }
+    let result = load(LS.res, null);
+    if (!result || !Array.isArray(result.subjects) || result.subjects.length !== 6) result = emptyResult();   // 舊版格式 → 開新的一次
+    result.subjects = result.subjects.map(withXz);
+    if (isComplete() && result.date !== dateStr()) result = emptyResult();   // 上次抽完的是別天 → 開新的一次
+    function saveResult() { store(LS.res, result); }
+
+    function allowedNums() {
+        const s = settings, out = [];
+        for (let n = 1; n <= s.boysMax; n++) out.push(n);
+        for (let n = s.girlsFrom; n <= s.girlsMax; n++) out.push(n);
+        return out.filter(n => !s.exclude.includes(n));
+    }
+    function gradeSubjects(g) { const s = settings.grades[g].subjects; return s.length ? s : SUBJ_KEYS; }
+
+    // 每一步:抽科目(六個年級一起,或一次一個年級) → 最後抽一組號碼
+    function steps() {
+        const all = GRADE_NAMES.map((_, g) => g);
+        const s = settings.order === 'one-by-one' ? all.map(g => ({ t: 'subj', gs: [g] })) : [{ t: 'subj', gs: all }];
+        s.push({ t: 'nums', gs: [] });
+        return s;
+    }
+    function isDone(st) { return st.t === 'subj' ? st.gs.every(g => !!result.subjects[g]) : result.nums.length > 0; }
+    function nextStep() { return steps().find(st => !isDone(st)); }
+    function isComplete() { return result.subjects.every(Boolean) && result.nums.length > 0; }
+    function anyDrawn() { return result.subjects.some(Boolean) || result.nums.length > 0; }
+
+    // ==========================================
+    // 🔊 音效:翻牌聲 + 揭曉提示音(低調)
+    // ==========================================
+    let actx = null, muted = load(LS.mute, false), noiseBuf = null, lastFlipSound = 0;
+    function ac() {
+        if (!actx) { const AC = window.AudioContext || window.webkitAudioContext; if (AC) actx = new AC(); }
+        if (actx && actx.state === 'suspended') actx.resume();
+        return actx;
+    }
+    function playFlip() {
+        if (muted) return; const a = ac(); if (!a) return;
+        const now = performance.now(); if (now - lastFlipSound < 30) return; lastFlipSound = now;
+        if (!noiseBuf) {
+            noiseBuf = a.createBuffer(1, 600, a.sampleRate);
+            const d = noiseBuf.getChannelData(0);
+            for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3);
+        }
+        const src = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
+        src.buffer = noiseBuf; f.type = 'bandpass'; f.frequency.value = 1800 + Math.random() * 900; f.Q.value = 1.2;
+        g.gain.value = 0.22;
+        src.connect(f); f.connect(g); g.connect(a.destination); src.start();
+    }
+    function tone(f, dur, vol, delay = 0) {
+        if (muted) return; const a = ac(); if (!a) return;
+        const t = a.currentTime + delay, o = a.createOscillator(), g = a.createGain();
+        o.type = 'sine'; o.frequency.setValueAtTime(f, t);
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + dur + 0.05);
+    }
+    let lastChime = 0;
+    const chime = () => {   // 同時停很多格時只響一次,避免太吵
+        const now = performance.now(); if (now - lastChime < 90) return; lastChime = now;
+        tone(880, 0.6, 0.08); tone(1318.5, 0.8, 0.05, 0.06);
+    };
+    const finale = () => { [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(f, 1.4, 0.05, i * 0.12)); };
+    function toggleSound() {
+        muted = !muted; store(LS.mute, muted);
+        document.getElementById('btn-sound').textContent = muted ? '音效：關' : '音效：開';
+    }
+
+    // ==========================================
+    // 🛫 翻牌元件(機場看板式)
+    // ==========================================
+    class Flap {
+        constructor(el) {
+            this.el = el;
+            el.innerHTML = '<div class="t"><span></span></div><div class="b"><span></span></div><div class="lt"><span></span></div><div class="lb"><span></span></div>';
+            [this.T, this.B, this.LT, this.LB] = [...el.children];
+            this.v = ''; this.anims = [];
+        }
+        txt(div, v) { div.firstElementChild.textContent = v; }
+        cancel() {
+            this.anims.forEach(a => a.cancel()); this.anims = [];
+            clearTimeout(this.timer); if (this.res) { this.res(); this.res = null; }
+            this.LT.style.visibility = this.LB.style.visibility = 'hidden';
+        }
+        setNow(v) { this.cancel(); this.v = v; this.txt(this.T, v); this.txt(this.B, v); }
+        // 翻到 v:上半片往下翻,接著下半片翻下來
+        // (時間用計時器控制,動畫只負責外觀,所以不會因為瀏覽器暫停動畫而卡住)
+        flip(v, dur) {
+            const old = this.v; this.cancel(); this.v = v;
+            this.txt(this.T, v); this.txt(this.B, old); this.txt(this.LT, old); this.txt(this.LB, v);
+            this.LT.style.visibility = 'visible';
+            playFlip();
+            return new Promise(res => {
+                this.res = res;
+                this.anims = [this.LT.animate([{ transform: 'rotateX(0deg)' }, { transform: 'rotateX(-90deg)' }], { duration: dur / 2, easing: 'ease-in', fill: 'forwards' })];
+                this.timer = setTimeout(() => {
+                    this.LT.style.visibility = 'hidden'; this.LB.style.visibility = 'visible';
+                    this.anims = [this.LB.animate([{ transform: 'rotateX(90deg)' }, { transform: 'rotateX(0deg)' }], { duration: dur / 2, easing: 'ease-out', fill: 'forwards' })];
+                    this.timer = setTimeout(() => {
+                        this.txt(this.B, v); this.LB.style.visibility = 'hidden';
+                        this.anims.forEach(a => a.cancel()); this.anims = [];
+                        this.res = null; res();
+                    }, dur / 2);
+                }, dur / 2);
+            });
+        }
+    }
+    // 一片翻牌:快速亂翻 → 越翻越慢 → 停在 final
+    async function rollFlap(flap, pool, final, stopAt, fast) {
+        flap.el.classList.remove('blank', 'final');
+        const t0 = performance.now();
+        const other = cur => { const c = pool.filter(x => String(x) !== String(cur)); return c.length ? pick(c) : cur; };
+        while (performance.now() - t0 < stopAt) { await flap.flip(String(other(flap.v)), 70); await sleep(10); }
+        const slow = fast ? [110, 170] : [120, 170, 240, 330, 450];
+        for (const d of slow) { await flap.flip(String(other(flap.v)), Math.min(d, 160)); await sleep(d - Math.min(d, 160)); }
+        await flap.flip(String(final), 160);
+        flap.el.classList.add('final');
+        flap.el.classList.remove('settle'); void flap.el.offsetWidth; flap.el.classList.add('settle');
+        chime();
+    }
+
+    // ==========================================
+    // 🖥️ 看板
+    // ==========================================
+    const board = document.getElementById('board');
+    let subjFlaps = [], numFlaps = [];
+    function buildBoard() {
+        board.innerHTML = `
+            <section class="sec sec-subj">
+                <div class="sec-title">各年級抽查科目</div>
+                <div class="subj-grid">${GRADE_NAMES.map((name, g) => `
+                    <div class="sg" data-g="${g}">
+                        <span class="gname">${name}</span>
+                        <div class="cell"><div class="flap subj"></div><button class="rd" title="重抽科目" onclick="redoSubject(${g})">↻</button></div>
+                    </div>`).join('')}
+                </div>
+            </section>
+            <section class="sec sec-nums">
+                <div class="sec-title">抽查號碼<small>（各年級共用）</small></div>
+                <div class="nums">${Array.from({ length: settings.per }, (_, i) =>
+                    `<div class="cell"><div class="flap num big"></div><button class="rd" title="重抽這個號碼" onclick="redoNum(${i})">↻</button></div>`).join('')}</div>
+            </section>`;
+        subjFlaps = [...board.querySelectorAll('.flap.subj')].map(el => new Flap(el));
+        numFlaps = [...board.querySelectorAll('.flap.num')].map(el => new Flap(el));
+        GRADE_NAMES.forEach((_, g) => renderSubj(g));
+        renderNums();
+        updateControls();
+        fitBoard();
+    }
+    // 依看板「實際剩下的空間」,在幾種排法中挑字最大的一種
+    // 科目區:6×1(年級在上)、3×2、2×3、1×6(年級在左);號碼區永遠一排
+    const LAYOUTS = [{ cols: 6, above: true }, { cols: 3 }, { cols: 2 }, { cols: 1 }];
+    function fitBoard() {
+        const W = board.clientWidth, H = board.clientHeight;
+        if (!W || !H) return;
+        const numsU = settings.per * 1.12 + (settings.per - 1) * 0.18 + 0.7;   // 號碼區寬度(以號碼牌高為單位)
+        let best = null;
+        for (const L of LAYOUTS) {
+            const rows = 6 / L.cols;
+            const cellW = (L.above ? 3.1 : 1.9 + 0.25 + 3.1) + 0.2;               // 年級＋科目牌＋內距
+            const cellH = (L.above ? 1 + 0.1 + 0.52 : 1) + 0.12;
+            const cgap = L.above ? 0.25 : 0.6, rgap = L.above ? 0.3 : 0.22;
+            const subjW = L.cols * cellW + (L.cols - 1) * cgap + 0.6;
+            const subjH = rows * cellH + (rows - 1) * rgap;
+            // 高度 = 科目區 + 兩個標題(各 .34+.18) + 兩區內距(.3×2) + 區間距 .5 + 號碼牌
+            for (let th = 130; th >= 18; th--) {
+                const nh = Math.min(th * 1.7, (W - 4) / numsU);
+                if (th * subjW <= W && th * (subjH + 1.04 + 0.6 + 0.5) + nh + 0.3 * nh <= H) {
+                    if (!best || th > best.th) best = { L, th, nh, cgap, rgap };
+                    break;
+                }
+            }
+        }
+        if (!best) best = { L: LAYOUTS[3], th: 18, nh: Math.min(30, (W - 4) / numsU), cgap: 0.6, rgap: 0.22 };
+        const root = document.documentElement.style;
+        document.body.classList.toggle('above', !!best.L.above);
+        root.setProperty('--cols', best.L.cols);
+        root.setProperty('--cgap', best.cgap);
+        root.setProperty('--rgap', best.rgap);
+        root.setProperty('--th', best.th + 'px');
+        root.setProperty('--nh', best.nh.toFixed(1) + 'px');
+    }
+    if (window.ResizeObserver) new ResizeObserver(fitBoard).observe(board);
+    window.addEventListener('resize', fitBoard);
+    if (window.matchMedia && matchMedia('(hover: none)').matches) {
+        board.addEventListener('click', e => {
+            if (e.target.closest('.rd')) return;
+            const cell = e.target.closest('.cell');
+            board.querySelectorAll('.cell.tap').forEach(c => { if (c !== cell) c.classList.remove('tap'); });
+            if (cell) cell.classList.toggle('tap');
+        });
+    }
+    function showFlap(fl, v) {
+        fl.setNow(v != null ? String(v) : '－');
+        fl.el.classList.toggle('blank', v == null); fl.el.classList.toggle('final', v != null);
+        fl.el.parentElement.querySelector('.rd').classList.toggle('on', v != null);
+    }
+    function renderSubj(g) { showFlap(subjFlaps[g], result.subjects[g]); }
+    function renderNums() { numFlaps.forEach((fl, i) => showFlap(fl, result.nums[i])); }
+    function updateHeader() {
+        const meta = `${result.term}　第 ${result.round} 次　${result.date}`;
+        document.getElementById('hd-meta').textContent = meta;
+        document.getElementById('op-term').textContent = `${result.term}　第 ${result.round} 次`;
+        document.getElementById('op-meta').textContent = result.date;
+    }
+    let busy = false;
+    function setBusy(b) {
+        busy = b; document.body.classList.toggle('busy', b);
+        ['btn-set', 'btn-reset', 'btn-hist', 'btn-open'].forEach(id => document.getElementById(id).disabled = b);
+        updateControls();
+    }
+    function stepLabel(st) { return st.t === 'nums' ? '抽查號碼' : st.gs.length > 1 ? '六個年級科目' : `${GRADE_NAMES[st.gs[0]]}科目`; }
+    function updateControls(activeSt) {
+        const st = nextStep(), go = document.getElementById('go');
+        go.disabled = busy || !st;
+        go.style.display = st || busy ? '' : 'none';   // 抽完後只留「複製結果」,省空間
+        go.innerHTML = activeSt ? `抽籤中：<b>${stepLabel(activeSt)}</b>` : st ? `抽籤：<b>${stepLabel(st)}</b>` : '抽籤完成';
+        document.getElementById('auto').style.display = st ? '' : 'none';
+        document.getElementById('auto').disabled = busy;
+        document.getElementById('done-copy').style.display = st || busy ? 'none' : '';
+        const done = steps().filter(isDone).length;
+        document.getElementById('status').textContent = st ? `進度 ${done} / ${steps().length}` : `抽籤時間 ${result.date} ${result.finishedAt || ''}`;
+        const hit = (s, t, g) => !!s && s.t === t && (t === 'nums' || s.gs.includes(g));
+        board.querySelectorAll('.sg').forEach(el => {
+            const g = +el.dataset.g;
+            el.classList.toggle('active', hit(activeSt, 'subj', g));
+            el.classList.toggle('next', !activeSt && !busy && hit(st, 'subj', g));
+        });
+        const ns = board.querySelector('.sec-nums');
+        if (ns) { ns.classList.toggle('active', hit(activeSt, 'nums')); ns.classList.toggle('next', !activeSt && !busy && hit(st, 'nums')); }
+    }
+
+    // ==========================================
+    // 🎯 抽籤流程(號碼、科目皆純隨機)
+    // ==========================================
+    async function runStep(st, fast) {
+        updateControls(st);
+        if (st.t === 'subj') {
+            // 各年級同時翻,由一年級到六年級依序停下
+            const todo = st.gs.filter(g => !result.subjects[g]);
+            await Promise.all(todo.map((g, k) => {
+                const cands = gradeSubjects(g), target = pick(cands);
+                return rollFlap(subjFlaps[g], cands.length > 1 ? cands : SUBJ_KEYS, target, (fast ? 500 : 1300) + k * (fast ? 150 : 300), fast)
+                    .then(() => { result.subjects[g] = target; saveResult(); renderSubj(g); });
+            }));
+        } else {
+            const pool = allowedNums();
+            if (!pool.length) { toast('沒有可抽的號碼，請到設定調整'); return false; }
+            // 只有一組號碼:由左到右一個一個停,節奏放慢一點
+            const picked = shuffle(pool).slice(0, settings.per);
+            await Promise.all(numFlaps.slice(0, picked.length).map((fl, i) =>
+                rollFlap(fl, pool, picked[i], (fast ? 350 : 1000) + i * (fast ? 200 : 600), fast)));
+            await sortNums(picked, fast);
+            saveResult(); renderNums();
+        }
+        return true;
+    }
+    // 全部停好後,由小到大重新排列(有變動的格子再翻一次)
+    async function sortNums(nums, fast) {
+        const sorted = [...nums].sort((a, b) => a - b);
+        result.nums = sorted;
+        if (sorted.every((n, i) => n === nums[i])) return;
+        await sleep(fast ? 250 : 700);
+        await Promise.all(numFlaps.map((fl, i) => i < sorted.length && fl.v !== String(sorted[i]) ? fl.flip(String(sorted[i]), 220) : null));
+    }
+    function afterDraw(celebrate) {
+        if (!isComplete()) { updateControls(); return; }
+        if (!result.finishedAt) result.finishedAt = timeStr();
+        saveResult(); upsertHistory(); updateControls();
+        if (celebrate) finale();
+    }
+    async function goStep() {
+        const st = nextStep(); if (busy || !st) return;
+        ac(); setBusy(true);
+        await runStep(st, false);
+        setBusy(false); afterDraw(true);
+    }
+    async function autoRun() {
+        if (busy || !nextStep()) return;
+        ac(); setBusy(true);
+        let st;
+        while ((st = nextStep())) {
+            if (!(await runStep(st, true))) break;
+            await sleep(200);
+        }
+        setBusy(false); afterDraw(true);
+    }
+    async function redoSubject(g) {
+        if (busy || !result.subjects[g]) return;
+        const c = gradeSubjects(g).filter(s => s !== result.subjects[g]);
+        if (!c.length) return toast(`${GRADE_NAMES[g]}只有一個科目可以抽`);
+        ac(); setBusy(true); updateControls({ t: 'subj', gs: [g] });
+        const target = pick(c);
+        await rollFlap(subjFlaps[g], gradeSubjects(g), target, 900, false);
+        result.subjects[g] = target;
+        saveResult(); renderSubj(g); setBusy(false); afterDraw(false);
+    }
+    async function redoNum(i) {
+        if (busy || result.nums[i] == null) return;
+        const pool = allowedNums().filter(n => !result.nums.includes(n));
+        if (!pool.length) return toast('沒有其他號碼可以換了');
+        ac(); setBusy(true); updateControls({ t: 'nums', gs: [] });
+        const nums = [...result.nums]; nums[i] = pick(pool);
+        await rollFlap(numFlaps[i], allowedNums(), nums[i], 900, false);
+        await sortNums(nums, false);
+        saveResult(); renderNums(); setBusy(false); afterDraw(false);
+    }
+    function resetDraw() {
+        if (busy) return;
+        if (anyDrawn() && !confirm('確定要清除本次結果、重新抽籤嗎？\n（已完成的結果會保留在「歷次紀錄」）')) return;
+        result = emptyResult(); saveResult(); updateHeader(); buildBoard();
+    }
+
+    // ==========================================
+    // 📋 複製結果 / 歷次紀錄
+    // ==========================================
+    function resultText(r) {
+        const head = `${SCHOOL} ${r.term} 作業抽查（第 ${r.round} 次）\n抽籤時間：${r.date}${r.finishedAt ? ' ' + r.finishedAt : ''}\n`;
+        if (!Array.isArray(r.subjects)) {   // 舊版紀錄:每個年級各抽一組號碼
+            return head + r.grades.map((x, g) =>
+                `${GRADE_NAMES[g]}｜${x.subject || '（未抽）'}｜${x.nums.length ? x.nums.join('、') + ' 號' : '（未抽）'}`).join('\n');
+        }
+        return head + `抽查號碼（各年級共用）：${r.nums.length ? r.nums.join('、') + ' 號' : '（未抽）'}\n`
+            + r.subjects.map((x, g) => `${GRADE_NAMES[g]}：${x || '（未抽）'}`).join('\n');
+    }
+    function copyText(text) {
+        const done = () => toast('已複製，可以直接貼到群組');
+        if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done));
+        else fallbackCopy(text, done);
+    }
+    function fallbackCopy(text, done) {
+        const ta = document.createElement('textarea');
+        ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select();
+        try { document.execCommand('copy'); done(); } catch (e) { toast('複製失敗，請到歷次紀錄手動選取'); }
+        ta.remove();
+    }
+    function upsertHistory() {
+        const hist = load(LS.hist, []).filter(h => h.id !== result.id);
+        hist.unshift(JSON.parse(JSON.stringify(result)));
+        store(LS.hist, hist.slice(0, 60));
+    }
+    function openHistory() {
+        if (busy) return;
+        const hist = load(LS.hist, []);
+        document.getElementById('hist-list').innerHTML = hist.length ? hist.map((h, i) => `
+            <div class="hist-item">
+                <div class="hd"><span>${h.term} 第 ${h.round} 次　${h.date} ${h.finishedAt || ''}</span><button class="btn" style="padding:4px 12px;font-size:.9rem" onclick="copyHist(${i})">複製</button></div>
+                <pre>${resultText(h).split('\n').slice(2).join('\n')}</pre>
+            </div>`).join('') : '<div class="hist-empty">尚無紀錄。每次抽完會自動保存在這裡。</div>';
+        document.getElementById('history-modal').classList.add('show');
+    }
+    function copyHist(i) { const h = load(LS.hist, [])[i]; if (h) copyText(resultText(h)); }
+    function clearHistory() {
+        if (!confirm('確定要清除全部抽查紀錄嗎？')) return;
+        store(LS.hist, []); openHistory();
+    }
+
+    // ==========================================
+    // ⚙️ 設定視窗
+    // ==========================================
+    function openSettings() {
+        if (busy) return;
+        const $ = id => document.getElementById(id);
+        $('s-round').value = result.round;
+        $('s-per').value = settings.per;
+        $('s-order').value = settings.order;
+        $('s-bmax').value = settings.boysMax;
+        $('s-gfrom').value = settings.girlsFrom;
+        $('s-gmax').value = settings.girlsMax;
+        $('s-ex').value = settings.exclude.join(', ');
+        $('s-rows').innerHTML = settings.grades.map((s, g) => `
+            <tr>
+                <td>${GRADE_NAMES[g]}</td>
+                <td><div class="chips">${SUBJ_KEYS.map(k =>
+                    `<button class="chip ${s.subjects.includes(k) ? 'on' : ''}" data-s="${k}" onclick="this.classList.toggle('on')">${k}</button>`).join('')}</div></td>
+            </tr>`).join('');
+        $('settings-modal').classList.add('show');
+    }
+    function saveSettingsFromForm() {
+        const $ = id => document.getElementById(id);
+        const num = (el, def) => { const v = parseInt(el.value); return isNaN(v) ? def : v; };
+        const per = Math.max(1, Math.min(10, num($('s-per'), 5)));
+        const round = Math.max(1, Math.min(99, num($('s-round'), result.round)));
+        const boysMax = Math.max(0, Math.min(99, num($('s-bmax'), 15)));
+        const girlsFrom = Math.max(1, Math.min(99, num($('s-gfrom'), 21)));
+        const girlsMax = Math.max(0, Math.min(99, num($('s-gmax'), 33)));
+        if (girlsMax >= girlsFrom && boysMax >= girlsFrom) return toast('女生起始號碼要大於男生最大號碼');
+        const exclude = [...new Set(($('s-ex').value.match(/\d+/g) || []).map(Number))].sort((a, b) => a - b);
+        const grades = [];
+        const rows = [...document.querySelectorAll('#s-rows tr')];
+        for (let g = 0; g < rows.length; g++) {
+            const subjects = [...rows[g].querySelectorAll('.chip.on')].map(b => b.dataset.s);
+            if (!subjects.length) return toast(`${GRADE_NAMES[g]}至少要保留一個科目`);
+            grades.push({ subjects });
+        }
+        const next = { per, order: $('s-order').value, boysMax, girlsFrom, girlsMax, exclude, grades };
+        const prev = settings; settings = next;
+        if (!allowedNums().length) { settings = prev; return toast('沒有可抽的號碼，請檢查號碼範圍'); }
+        store(LS.set, settings);
+        result.round = round; saveResult(); updateHeader();
+        closeModal($('settings-modal'));
+        if (per !== prev.per) buildBoard(); else updateControls();
+        toast(allowedNums().length < per ? `可抽號碼不足 ${per} 個，將全部抽出` : '設定已儲存');
+    }
+    function closeModal(m) { m.classList.remove('show'); }
+
+    // ==========================================
+    // 🎬 開場 / 全螢幕 / 提示
+    // ==========================================
+    function showOpening() { if (!busy) document.getElementById('opening').classList.remove('hide'); }
+    function enterBoard() { ac(); document.getElementById('opening').classList.add('hide'); }
+    function openingShown() { return !document.getElementById('opening').classList.contains('hide'); }
+    function toggleFullscreen() {
+        if (document.fullscreenElement) document.exitFullscreen();
+        else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen();
+    }
+    let toastTimer = null;
+    function toast(msg) {
+        const t = document.getElementById('toast');
+        t.textContent = msg; t.classList.add('show');
+        clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2400);
+    }
+
+    // ⌨️ 空白鍵／Enter:開場 → 進入看板;看板 → 抽下一步。Esc:關閉視窗
+    document.addEventListener('keydown', e => {
+        if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
+        const open = document.querySelector('.modal.show');
+        if (e.key === 'Escape' && open) return closeModal(open);
+        if ((e.key === ' ' || e.key === 'Enter') && !open) {
+            e.preventDefault();
+            if (openingShown()) enterBoard(); else goStep();
+        }
+    });
+
+    document.getElementById('btn-sound').textContent = muted ? '音效：關' : '音效：開';
+    if (!document.documentElement.requestFullscreen) document.getElementById('btn-fs').style.display = 'none';   // iPhone 不支援網頁全螢幕
+    updateHeader();
+    buildBoard();
+    if (anyDrawn()) document.getElementById('opening').classList.add('hide');
+</script>
+</body>
+</html>
