@@ -335,6 +335,13 @@
         if (!result || !Array.isArray(result.subjects) || result.subjects.length !== 6) result = emptyResult();   // 舊版格式 → 開新的一次
         result.subjects = result.subjects.map(withXz);
         if (isComplete() && result.date !== dateStr()) result = emptyResult();   // 上次抽完的是別天 → 開新的一次
+        freshDate();
+    }
+    // 還沒抽就跨日:日期改成當天(次數不變;跨學期才重新算次數)
+    function freshDate() {
+        if (anyDrawn() || result.date === dateStr()) return;
+        if (result.term !== termLabel()) { result.term = termLabel(); result.round = nextRound(); }
+        result.date = dateStr();
     }
     loadResult();
     function saveResult() { store(resKey(), result); }
@@ -626,12 +633,14 @@
     }
     async function goStep() {
         const st = nextStep(); if (busy || !st) return;
+        freshDate(); updateHeader();
         ac(); setBusy(true);
         await runStep(st, false);
         setBusy(false); afterDraw(true);
     }
     async function autoRun() {
         if (busy || !nextStep()) return;
+        freshDate(); updateHeader();
         ac(); setBusy(true);
         let st;
         while ((st = nextStep())) {
