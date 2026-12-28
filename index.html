@@ -312,7 +312,7 @@
             order: saved.order === 'one-by-one' ? 'one-by-one' : 'together',
             boysMax: pickv(saved.boysMax, g0.boysMax, 15),
             girlsFrom: pickv(saved.girlsFrom, g0.girlsFrom, 21),
-            girlsMax: pickv(saved.girlsMax, g0.girlsMax, 33),
+            girlsMax: pickv(saved.girlsMax, g0.girlsMax, 35),
             exclude: pickv(saved.exclude, g0.exclude, []),
             grades: GRADE_NAMES.map((_, g) => ({ subjects: ((saved.grades && saved.grades[g] && saved.grades[g].subjects) || [...SUBJ_KEYS]).map(withXz) })),
         };
@@ -749,7 +749,7 @@
         const round = Math.max(1, Math.min(99, num($('s-round'), result.round)));
         const boysMax = Math.max(0, Math.min(99, num($('s-bmax'), 15)));
         const girlsFrom = Math.max(1, Math.min(99, num($('s-gfrom'), 21)));
-        const girlsMax = Math.max(0, Math.min(99, num($('s-gmax'), 33)));
+        const girlsMax = Math.max(0, Math.min(99, num($('s-gmax'), 35)));
         if (girlsMax >= girlsFrom && boysMax >= girlsFrom) return toast('女生起始號碼要大於男生最大號碼');
         const exclude = [...new Set(($('s-ex').value.match(/\d+/g) || []).map(Number))].sort((a, b) => a - b);
         const grades = [];
