@@ -40,6 +40,12 @@
         #opening .enter { margin-top: 3vh; font-size: clamp(1.2rem, 3.2vh, 1.8rem); font-weight: 800; letter-spacing: .2em; padding: .6em 2.2em .6em 2.4em;
             border-radius: 999px; border: 2px solid var(--gold); color: var(--navy); background: linear-gradient(180deg, var(--gold2), var(--gold)); box-shadow: 0 8px 30px rgba(217,180,90,.35); }
         #opening .enter:hover { filter: brightness(1.06); }
+        /* 抽查種類切換(作業／作文) */
+        .kinds { display: flex; gap: 6px; padding: 6px; border-radius: 999px; border: 1px solid rgba(143,163,194,.4); background: rgba(255,255,255,.04); }
+        .kinds button { border: 0; border-radius: 999px; padding: .4em 1.5em; font-size: clamp(1.05rem, 2.8vh, 1.5rem); font-weight: 800; letter-spacing: .1em; color: var(--mute); background: transparent; white-space: nowrap; }
+        .kinds button.on { background: rgba(217,180,90,.2); color: var(--gold2); box-shadow: inset 0 0 0 2px var(--gold); }
+        body.essay .hw-only { display: none !important; }
+        body.essay #board > .sec-nums { margin: auto 0; }
         #opening .keyhint { color: var(--mute); font-size: .95rem; opacity: .8; }
 
         /* ================= 標題列 ================= */
@@ -172,8 +178,12 @@
         <div class="school">鎮昌國小</div>
         <div class="term" id="op-term"></div>
         <div class="rule"></div>
-        <div class="title">作業抽查公開抽籤</div>
+        <div class="title" id="op-title">作業抽查公開抽籤</div>
         <div class="meta" id="op-meta"></div>
+        <div class="kinds">
+            <button data-k="hw" onclick="setKind('hw')">作業抽查</button>
+            <button data-k="essay" onclick="setKind('essay')">作文抽查</button>
+        </div>
         <button class="enter" onclick="enterBoard()">開始抽籤</button>
         <div class="keyhint">（也可以按空白鍵）</div>
     </div>
@@ -181,11 +191,12 @@
     <header id="top">
         <div class="brand">
             <span class="school">鎮昌國小</span>
-            <span class="title">作業抽查公開抽籤</span>
+            <span class="title" id="hd-title">作業抽查公開抽籤</span>
             <span class="meta" id="hd-meta"></span>
         </div>
         <div class="tools">
             <button class="tb" id="btn-open" onclick="showOpening()">開場</button>
+            <button class="tb" id="btn-kind" onclick="setKind(kind === 'essay' ? 'hw' : 'essay')">換作文抽查</button>
             <button class="tb" id="btn-copy" onclick="copyText(resultText(result))">複製</button>
             <button class="tb" id="btn-hist" onclick="openHistory()">紀錄</button>
             <button class="tb" id="btn-set" onclick="openSettings()">設定</button>
@@ -199,7 +210,7 @@
 
     <footer id="bottom">
         <button id="go" class="go" onclick="goStep()">抽籤</button>
-        <button id="auto" class="ghost" onclick="autoRun()">一次抽完</button>
+        <button id="auto" class="ghost hw-only" onclick="autoRun()">一次抽完</button>
         <button id="done-copy" class="go" onclick="copyText(resultText(result))" style="display:none">複製結果，貼到群組</button>
         <span class="status" id="status"></span>
     </footer>
@@ -210,7 +221,7 @@
             <div class="sglobal">
                 <span>本次為 第 <input type="number" id="s-round" min="1" max="99"> 次</span>
                 <span>抽 <input type="number" id="s-per" min="1" max="10"> 個號碼</span>
-                <span>科目
+                <span class="hw-only">科目
                     <select id="s-order">
                         <option value="together">六個年級同時抽</option>
                         <option value="one-by-one">一個年級一個年級抽</option>
@@ -223,14 +234,15 @@
                 <span class="rng">女生 <input type="number" id="s-gfrom" min="1" max="99"> ～ <input type="number" id="s-gmax" min="0" max="99"></span>
                 <span>不抽的號碼 <input type="text" id="s-ex" placeholder="例：14, 32" style="width:130px"></span>
             </div>
-            <table class="stable">
+            <table class="stable hw-only">
                 <thead><tr><th>年級</th><th>可抽到的科目（點選開／關）</th></tr></thead>
                 <tbody id="s-rows"></tbody>
             </table>
             <div class="snote">
-                ・號碼只抽一組，各年級共用（例如每班都查 3、8、14、22、29 號）。範圍請填全校各班的最大號碼。<br>
+                ・號碼只抽一組，各年級共用（例如每班都查 3、8、14、22、29 號）。範圍請填要抽查的各班中最大的號碼。<br>
                 ・各班都沒有的號碼，可以寫在「不抽的號碼」，用逗號或空白隔開。<br>
-                ・低年級若沒有自然、社會（或英語）課，請把該科關掉。號碼與科目皆為純隨機抽出。
+                <span class="hw-only">・低年級若沒有自然、社會（或英語）課，請把該科關掉。<br></span>
+                ・全部都是純隨機抽出。號碼範圍和個數，作業抽查與作文抽查共用。
             </div>
             <div class="mactions">
                 <button class="btn" onclick="closeModal(document.getElementById('settings-modal'))">取消</button>
@@ -260,7 +272,12 @@
     const SUBJ_KEYS = ['國語習作', '數學習作', '自然習作', '社會習作', '英語習作'];
     const withXz = s => s && !s.endsWith('習作') ? s + '習作' : s;   // 舊版存的「國語」→「國語習作」
     const GRADE_NAMES = ['一年級', '二年級', '三年級', '四年級', '五年級', '六年級'];
-    const LS = { set: 'zc_hwcheck_settings_v1', res: 'zc_hwcheck_result_v1', hist: 'zc_hwcheck_history_v1', mute: 'zc_hwcheck_mute_v1' };
+    const LS = { set: 'zc_hwcheck_settings_v1', res: 'zc_hwcheck_result_v1', hist: 'zc_hwcheck_history_v1', mute: 'zc_hwcheck_mute_v1',
+                 kind: 'zc_hwcheck_kind_v1', resEssay: 'zc_hwcheck_result_essay_v1' };
+    // 抽查種類:hw 作業(科目＋號碼)、essay 作文(三～六年級,只抽號碼)。兩種的結果與次數分開記
+    const KINDS = { hw: '作業抽查', essay: '作文抽查' };
+    const ESSAY_GRADES = '三～六年級';
+    const kindOf = r => r.kind === 'essay' ? 'essay' : 'hw';   // 以前的紀錄沒有種類,都是作業
 
     function load(k, def) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? def : v; } catch (e) { return def; } }
     function store(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
@@ -301,20 +318,26 @@
         };
     }
     let settings = loadSettings();
+    let kind = load(LS.kind, 'hw') === 'essay' ? 'essay' : 'hw';
+    const resKey = () => kind === 'essay' ? LS.resEssay : LS.res;
 
     function nextRound() {
         const term = termLabel();
-        return load(LS.hist, []).filter(h => h.term === term).length + 1;
+        return load(LS.hist, []).filter(h => h.term === term && kindOf(h) === kind).length + 1;
     }
     function emptyResult() {
-        return { id: Date.now(), date: dateStr(), term: termLabel(), round: nextRound(), finishedAt: null,
+        return { id: Date.now(), kind, date: dateStr(), term: termLabel(), round: nextRound(), finishedAt: null,
                  subjects: GRADE_NAMES.map(() => null), nums: [] };
     }
-    let result = load(LS.res, null);
-    if (!result || !Array.isArray(result.subjects) || result.subjects.length !== 6) result = emptyResult();   // 舊版格式 → 開新的一次
-    result.subjects = result.subjects.map(withXz);
-    if (isComplete() && result.date !== dateStr()) result = emptyResult();   // 上次抽完的是別天 → 開新的一次
-    function saveResult() { store(LS.res, result); }
+    let result;
+    function loadResult() {
+        result = load(resKey(), null);
+        if (!result || !Array.isArray(result.subjects) || result.subjects.length !== 6) result = emptyResult();   // 舊版格式 → 開新的一次
+        result.subjects = result.subjects.map(withXz);
+        if (isComplete() && result.date !== dateStr()) result = emptyResult();   // 上次抽完的是別天 → 開新的一次
+    }
+    loadResult();
+    function saveResult() { store(resKey(), result); }
 
     function allowedNums() {
         const s = settings, out = [];
@@ -326,6 +349,7 @@
 
     // 每一步:抽科目(六個年級一起,或一次一個年級) → 最後抽一組號碼
     function steps() {
+        if (kind === 'essay') return [{ t: 'nums', gs: [] }];   // 作文只抽號碼
         const all = GRADE_NAMES.map((_, g) => g);
         const s = settings.order === 'one-by-one' ? all.map(g => ({ t: 'subj', gs: [g] })) : [{ t: 'subj', gs: all }];
         s.push({ t: 'nums', gs: [] });
@@ -333,7 +357,7 @@
     }
     function isDone(st) { return st.t === 'subj' ? st.gs.every(g => !!result.subjects[g]) : result.nums.length > 0; }
     function nextStep() { return steps().find(st => !isDone(st)); }
-    function isComplete() { return result.subjects.every(Boolean) && result.nums.length > 0; }
+    function isComplete() { return (kind === 'essay' || result.subjects.every(Boolean)) && result.nums.length > 0; }
     function anyDrawn() { return result.subjects.some(Boolean) || result.nums.length > 0; }
 
     // ==========================================
@@ -436,7 +460,7 @@
     let subjFlaps = [], numFlaps = [];
     function buildBoard() {
         board.innerHTML = `
-            <section class="sec sec-subj">
+            <section class="sec sec-subj hw-only">
                 <div class="sec-title">各年級抽查科目</div>
                 <div class="subj-grid">${GRADE_NAMES.map((name, g) => `
                     <div class="sg" data-g="${g}">
@@ -446,7 +470,7 @@
                 </div>
             </section>
             <section class="sec sec-nums">
-                <div class="sec-title">抽查號碼<small>（各年級共用）</small></div>
+                <div class="sec-title">${kind === 'essay' ? `${ESSAY_GRADES}作文　抽查號碼<small>（各班共用）</small>` : '抽查號碼<small>（各年級共用）</small>'}</div>
                 <div class="nums">${Array.from({ length: settings.per }, (_, i) =>
                     `<div class="cell"><div class="flap num big"></div><button class="rd" title="重抽這個號碼" onclick="redoNum(${i})">↻</button></div>`).join('')}</div>
             </section>`;
@@ -464,6 +488,13 @@
         const W = board.clientWidth, H = board.clientHeight;
         if (!W || !H) return;
         const numsU = settings.per * 1.12 + (settings.per - 1) * 0.18 + 0.7;   // 號碼區寬度(以號碼牌高為單位)
+        if (kind === 'essay') {   // 只有號碼:盡量放大
+            const nh = Math.max(30, Math.min(260, (W - 24) / numsU, H * 0.62));
+            const root = document.documentElement.style;
+            root.setProperty('--th', Math.max(18, Math.min(130, nh * 0.6, W / 6)).toFixed(1) + 'px');
+            root.setProperty('--nh', nh.toFixed(1) + 'px');
+            return;
+        }
         let best = null;
         for (const L of LAYOUTS) {
             const rows = 6 / L.cols;
@@ -513,10 +544,24 @@
         document.getElementById('op-term').textContent = `${result.term}　第 ${result.round} 次`;
         document.getElementById('op-meta').textContent = result.date;
     }
+    function renderKind() {
+        const name = KINDS[kind] + '公開抽籤';
+        document.body.classList.toggle('essay', kind === 'essay');
+        document.getElementById('op-title').textContent = document.getElementById('hd-title').textContent = name;
+        document.title = `${SCHOOL} ${name}`;
+        document.getElementById('btn-kind').textContent = kind === 'essay' ? '換作業抽查' : '換作文抽查';
+        document.querySelectorAll('.kinds button').forEach(b => b.classList.toggle('on', b.dataset.k === kind));
+    }
+    // 換種類:各自保留抽到一半或抽完的結果
+    function setKind(k) {
+        if (busy || k === kind) return;
+        kind = k; store(LS.kind, kind); loadResult();
+        renderKind(); updateHeader(); buildBoard();
+    }
     let busy = false;
     function setBusy(b) {
         busy = b; document.body.classList.toggle('busy', b);
-        ['btn-set', 'btn-reset', 'btn-hist', 'btn-open'].forEach(id => document.getElementById(id).disabled = b);
+        ['btn-kind', 'btn-set', 'btn-reset', 'btn-hist', 'btn-open'].forEach(id => document.getElementById(id).disabled = b);
         updateControls();
     }
     function stepLabel(st) { return st.t === 'nums' ? '抽查號碼' : st.gs.length > 1 ? '六個年級科目' : `${GRADE_NAMES[st.gs[0]]}科目`; }
@@ -625,11 +670,12 @@
     // 📋 複製結果 / 歷次紀錄
     // ==========================================
     function resultText(r) {
-        const head = `${SCHOOL} ${r.term} 作業抽查（第 ${r.round} 次）\n抽籤時間：${r.date}${r.finishedAt ? ' ' + r.finishedAt : ''}\n`;
+        const head = `${SCHOOL} ${r.term} ${KINDS[kindOf(r)]}（第 ${r.round} 次）\n抽籤時間：${r.date}${r.finishedAt ? ' ' + r.finishedAt : ''}\n`;
         if (!Array.isArray(r.subjects)) {   // 舊版紀錄:每個年級各抽一組號碼
             return head + r.grades.map((x, g) =>
                 `${GRADE_NAMES[g]}｜${x.subject || '（未抽）'}｜${x.nums.length ? x.nums.join('、') + ' 號' : '（未抽）'}`).join('\n');
         }
+        if (kindOf(r) === 'essay') return head + `抽查年級：${ESSAY_GRADES}\n抽查號碼（各班共用）：${r.nums.length ? r.nums.join('、') + ' 號' : '（未抽）'}`;
         return head + `抽查號碼（各年級共用）：${r.nums.length ? r.nums.join('、') + ' 號' : '（未抽）'}\n`
             + r.subjects.map((x, g) => `${GRADE_NAMES[g]}：${x || '（未抽）'}`).join('\n');
     }
@@ -655,7 +701,7 @@
         const hist = load(LS.hist, []);
         document.getElementById('hist-list').innerHTML = hist.length ? hist.map((h, i) => `
             <div class="hist-item">
-                <div class="hd"><span>${h.term} 第 ${h.round} 次　${h.date} ${h.finishedAt || ''}</span><button class="btn" style="padding:4px 12px;font-size:.9rem" onclick="copyHist(${i})">複製</button></div>
+                <div class="hd"><span>${KINDS[kindOf(h)]}　${h.term} 第 ${h.round} 次　${h.date} ${h.finishedAt || ''}</span><button class="btn" style="padding:4px 12px;font-size:.9rem" onclick="copyHist(${i})">複製</button></div>
                 <pre>${resultText(h).split('\n').slice(2).join('\n')}</pre>
             </div>`).join('') : '<div class="hist-empty">尚無紀錄。每次抽完會自動保存在這裡。</div>';
         document.getElementById('history-modal').classList.add('show');
@@ -745,6 +791,7 @@
 
     document.getElementById('btn-sound').textContent = muted ? '音效：關' : '音效：開';
     if (!document.documentElement.requestFullscreen) document.getElementById('btn-fs').style.display = 'none';   // iPhone 不支援網頁全螢幕
+    renderKind();
     updateHeader();
     buildBoard();
     if (anyDrawn()) document.getElementById('opening').classList.add('hide');
